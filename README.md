@@ -527,6 +527,22 @@ AdaptivePopupMenuButton.text<String>(
   ],
   onSelected: (index, item) => setState(() => currentValue = item.value!),
 )
+
+// Know when the native menu opens and closes, and close it from outside.
+// iOS 26+ only: elsewhere the menu is a route of the app's own.
+final menu = AdaptivePopupMenuController();
+
+AdaptivePopupMenuButton.widget<String>(
+  items: [...],
+  onSelected: (index, item) { },
+  onOpen: () => print('Menu opened'),
+  onClose: () => print('Menu closed'), // after a selection too
+  controller: menu,
+  child: const Icon(CupertinoIcons.ellipsis),
+)
+
+// Later, for example when a touch UIKit let through lands on another control:
+menu.close();
 ```
 
 ### AdaptiveSegmentedControl
@@ -1339,7 +1355,7 @@ When running on iOS 26+, widgets automatically use **native UIKit platform views
 ### Interaction
 - **Press states**: Visual feedback with scale animation
 - **Gesture handling**: Native UIKit gesture recognizers
-- **Haptic feedback**: Medium impact feedback on interactions
+- **Haptic feedback**: Medium impact feedback on interactions; pass `enableHapticFeedback: false` to `AdaptiveButton`, `AdaptiveSwitch`, `AdaptiveSegmentedControl` or `AdaptiveSlider` to turn it off
 - **Disabled states**: Proper opacity and interaction blocking
 
 ### Typography
