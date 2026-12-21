@@ -229,9 +229,11 @@ final class iOS26TabControllerPlatformView: NSObject, FlutterPlatformView, UITab
 
     private func apply(_ pair: TabBarItemImages.Pair, to tab: UITab) {
         tab.image = pair.image
+        #if compiler(>=6.4)
         if #available(iOS 26.1, *) {
             tab.selectedImage = pair.selectedImage
         }
+        #endif
     }
 
     /// Has the bar measure its labels again on the next run loop.
