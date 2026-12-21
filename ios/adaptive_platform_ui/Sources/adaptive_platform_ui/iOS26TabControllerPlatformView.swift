@@ -23,6 +23,17 @@ private final class TabControllerContainerView: UIView {
     }
 }
 
+/// A tab bar controller that says when it has laid out its views: its bar has then taken the shape
+/// it is drawn in.
+private final class LayoutReportingTabBarController: UITabBarController {
+    var onLayout: (() -> Void)?
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        onLayout?()
+    }
+}
+
 /// The iOS 26+ native tab bar drawn by a `UITabBarController` built from `UITab`s, created instead of
 /// `iOS26TabBarPlatformView` when the Flutter side asks for `useTabBarController`.
 ///
@@ -32,14 +43,17 @@ private final class TabControllerContainerView: UIView {
 /// a tap is reported like any other, and the app decides what it does.
 ///
 /// It answers the same channel methods as `iOS26TabBarPlatformView`, so the Flutter side drives
-/// both alike. The tab bar never minimizes natively: the Flutter scaffold scales the whole view as
-/// the page scrolls.
+/// both alike, and also sends its height unasked (see `sendHeightIfChanged`). The tab bar never
+/// minimizes natively: the Flutter scaffold scales the whole view as the page scrolls.
 @available(iOS 26.0, *)
 final class iOS26TabControllerPlatformView: NSObject, FlutterPlatformView, UITabBarControllerDelegate {
     private let channel: FlutterMethodChannel
     private let container = TabControllerContainerView()
-    private let controller = UITabBarController()
+    private let controller = LayoutReportingTabBarController()
     private let images = TabBarItemImages()
+
+    /// The height Flutter last received, asked for or sent unasked.
+    private var heightGivenToFlutter: CGFloat?
 
     private var labels: [String] = []
     private var sources = TabBarItemImages.Sources()
@@ -81,6 +95,7 @@ final class iOS26TabControllerPlatformView: NSObject, FlutterPlatformView, UITab
         // would otherwise keep the controller alive after the bar has gone.
         container.onRemovedFromWindow = { [weak self] in self?.detachFromHostingController() }
         container.onWidthChanged = { [weak self] in self?.scheduleLabelRemeasure() }
+        controller.onLayout = { [weak self] in self?.sendHeightIfChanged() }
 
         applyStyle(dict)
         applyBrightness(isDark: (dict["isDark"] as? NSNumber)?.boolValue ?? false)
@@ -101,10 +116,9 @@ final class iOS26TabControllerPlatformView: NSObject, FlutterPlatformView, UITab
         let args = (call.arguments as? [String: Any]) ?? [:]
         switch call.method {
         case "getIntrinsicSize":
-            let size = controller.tabBar.sizeThatFits(
-                CGSize(width: container.bounds.width, height: .greatestFiniteMagnitude)
-            )
-            result(["width": Double(container.bounds.width), "height": Double(size.height)])
+            let height = barHeight()
+            heightGivenToFlutter = height
+            result(["width": Double(container.bounds.width), "height": Double(height)])
 
         case "setItems":
             readItems(from: args)
@@ -215,9 +229,11 @@ final class iOS26TabControllerPlatformView: NSObject, FlutterPlatformView, UITab
 
     private func apply(_ pair: TabBarItemImages.Pair, to tab: UITab) {
         tab.image = pair.image
+        #if compiler(>=6.4)
         if #available(iOS 26.1, *) {
             tab.selectedImage = pair.selectedImage
         }
+        #endif
     }
 
     /// Has the bar measure its labels again on the next run loop.
@@ -340,6 +356,31 @@ final class iOS26TabControllerPlatformView: NSObject, FlutterPlatformView, UITab
         guard let parent = responder as? UIViewController else { return }
         parent.addChild(controller)
         controller.didMove(toParent: parent)
+        sendHeightIfChanged()
+    }
+
+    /// The height the bar takes at the container's width.
+    private func barHeight() -> CGFloat {
+        controller.tabBar.sizeThatFits(
+            CGSize(width: container.bounds.width, height: .greatestFiniteMagnitude)
+        ).height
+    }
+
+    /// Sends Flutter the bar's height when it differs from the one Flutter holds. That height sizes
+    /// the view, and so the box the bar takes touches in.
+    ///
+    /// Only an attached controller's bar has its true shape. Until then it takes the system's, so on
+    /// an iPhone Duo it measures as the full-height vertical bar even when the hosting view
+    /// controller turns that bar off (`preferredVerticalBarBehavior`), and a view that tall takes
+    /// every touch meant for the page under it. Flutter asks only while it sets the bar up, which
+    /// can all happen before the attach, so the bar sends its height itself once attached and
+    /// whenever it lays out again (a fold, an unfold, a rotation).
+    private func sendHeightIfChanged() {
+        guard controller.parent != nil else { return }
+        let height = barHeight()
+        guard height > 0, height != heightGivenToFlutter else { return }
+        heightGivenToFlutter = height
+        channel.invokeMethod("heightChanged", arguments: ["height": Double(height)])
     }
 
     /// Undoes `attachToHostingController` once the bar has left the window.

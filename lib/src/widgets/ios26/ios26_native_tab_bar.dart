@@ -335,6 +335,17 @@ class _IOS26NativeTabBarState extends State<IOS26NativeTabBar> {
         widget.onTap(idx);
         _lastIndex = idx;
       }
+    } else if (call.method == 'heightChanged') {
+      // The tab bar controller's bar sends its height once it has its true
+      // shape, replacing whatever an earlier measurement gave.
+      final h = ((call.arguments as Map?)?['height'] as num?)?.toDouble();
+      if (widget.height == null &&
+          mounted &&
+          h != null &&
+          h > 0 &&
+          h != _intrinsicHeight) {
+        setState(() => _intrinsicHeight = h);
+      }
     }
     return null;
   }

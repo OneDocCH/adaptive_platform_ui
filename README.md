@@ -167,6 +167,11 @@ the bar is drawn by a `UITabBarController`. Set `useTabBarController` for a bar
 with a search destination: the search tab becomes a native `UISearchTab`, and a
 tap on it is reported through `onTap` like any other tab.
 
+On iPhone Duo, `useTabBarController` needs the vertical bar turned off: return
+`.disabled` from `preferredVerticalBarBehavior` (iOS 27.1+) in the root view
+controller. With it on, UIKit draws the controller's bar vertically, inside the
+space the widget takes.
+
 ```dart
 AdaptiveBottomNavigationBar(
   useTabBarController: true, // iOS 26+: draw the bar with a UITabBarController
